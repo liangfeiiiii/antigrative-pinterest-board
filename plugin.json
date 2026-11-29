@@ -1,0 +1,18 @@
+{
+  "name": "pinterest-board",
+  "displayName": "Pinterest 灵感库",
+  "version": "1.0.0",
+  "description": "在 Antigravity 右侧栏直接搜索 Pinterest 图片、粘贴链接抓图、一键下载原图到本地，并将选中的图片自定义提示词发给当前对话或设为参考图。",
+  "author": {
+    "name": "liangfeiiiii",
+    "url": "https://github.com/liangfeiiiii"
+  },
+  "homepage": "https://github.com/liangfeiiiii/antigrative-pinterest-board",
+  "repository": "https://github.com/liangfeiiiii/antigrative-pinterest-board",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开 Pinterest 右侧栏，帮我搜一下极简海报设计参考图",
+    "打开 Pinterest 面板，我要粘贴一个画板链接抓图",
+    "帮我在 Pinterest 搜一下包装设计，挑几张当参考图"
+  ]
+}
