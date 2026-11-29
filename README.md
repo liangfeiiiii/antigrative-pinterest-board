@@ -177,6 +177,15 @@ antigrative-pinterest-board/
 
 ---
 
-## 开源协议
+## 开源协议与版权
 
-本项目基于 [MIT License](LICENSE) 开源，欢迎自由使用、二次开发与提交 PR。
+本项目基于 [MIT License](LICENSE) 开源，允许自由使用、修改和分发（包括商业用途），前提是保留原始版权声明与许可声明。完整条款请参阅 [LICENSE](LICENSE) 文件。
+
+---
+
+<div align="center">
+
+**Copyright © 2026 FS Design（非叔的AIGC）** · All Rights Reserved.
+
+</div>
+
