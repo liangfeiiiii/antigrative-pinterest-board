@@ -191,6 +191,7 @@ async function runSearch(query, append = false) {
   if (!append) {
     state.searchSummary = '';
     state.bookmarkQuery = '';
+    shouldResetScroll = true;
   }
   if (append) state.loadingMore = true;
   else state.loading = true;
@@ -237,7 +238,10 @@ async function runFetchUrl(url, append = false) {
   state.tab = 'url';
   state.error = '';
   if (append) state.loadingMore = true;
-  else state.loading = true;
+  else {
+    state.loading = true;
+    shouldResetScroll = true;
+  }
   render();
 
   try {
@@ -449,6 +453,7 @@ async function runDualSearch(zhQuery, enQuery) {
   state.error = '';
   state.searchSummary = '';
   state.loading = true;
+  shouldResetScroll = true;
   render();
 
   try {
@@ -612,9 +617,17 @@ function renderCard(pin) {
   `;
 }
 
+let lastRenderedTab = state.tab;
+let shouldResetScroll = false;
+
 function render() {
   const root = document.getElementById('root');
   if (!root) return;
+
+  const prevMain = root.querySelector('.main');
+  const prevScrollTop = prevMain ? prevMain.scrollTop : 0;
+  const tabChanged = state.tab !== lastRenderedTab;
+  lastRenderedTab = state.tab;
 
   const presetEnSet = new Set(PRESET_TAGS.map((t) => t.en.toLowerCase()));
   const presetZhSet = new Set(PRESET_TAGS.map((t) => t.zh));
@@ -860,6 +873,16 @@ function render() {
     ${sendModalHtml}
     ${state.toast ? `<div class="toast">${escapeHtml(state.toast)}</div>` : ''}
   `;
+
+  const nextMain = root.querySelector('.main');
+  if (nextMain) {
+    if (tabChanged || shouldResetScroll) {
+      nextMain.scrollTop = 0;
+    } else {
+      nextMain.scrollTop = prevScrollTop;
+    }
+  }
+  shouldResetScroll = false;
 
   bindEvents();
 }
