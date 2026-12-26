@@ -6,7 +6,7 @@
 
 > *把 Pinterest 装进 Antigravity 右侧栏：边聊边搜图、一键下原图、选好直接发进当前对话*
 
-[![Antigravity Plugin](https://img.shields.io/badge/Antigravity-MCP%20App%20Plugin-E60023)](#交给-ai-agent推荐)
+[![Antigravity Plugin](https://img.shields.io/badge/Antigravity-Sidecar%20%2B%20CLI%20Plugin-E60023)](#交给-ai-agent推荐)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933)](#手动安装)
 [![Version](https://img.shields.io/badge/版本-1.0.0-1D1D1F)](#界面演示)
 [![License](https://img.shields.io/badge/License-MIT-FF8C00)](LICENSE)
@@ -61,7 +61,7 @@
 
 | 功能模块 | 具体能做什么 |
 |---|---|
-| **右侧栏常驻 + 全屏双入口** | 基于 Antigravity 原生 MCP App（`aux_pane` + `global`），可在右侧栏并排常驻，也可从左侧边栏全屏展开逛多列瀑布流。 |
+| **右侧栏常驻面板（无需 MCP）** | 基于 Antigravity 原生 Sidecar 面板（`SIDECAR_UI_ENTRYPOINT_AUX_PANE`）与本地 Node CLI，兼容 macOS 与 Windows，在管理员禁用 MCP 的团队账号下同样可用。 |
 | **中英双语搜图 + 18 个常用标签** | 内置极简海报、产品摄影、杂志排版、包装设计、界面设计、咖啡海报、电商主图、美妆摄影、食品摄影等 18 个双语标签，默认 3 行自动换行、支持「展开全部标签」；切换 `中+英` 会同时拉取中文与英文结果并交叉合并去重。 |
 | **粘贴链接一键抓图** | 支持单个 Pin 链接、`pin.it` 短链、公开画板 URL 以及 `i.pinimg.com` 图片直链，自动提取高清 `originals` 原图并支持画板翻页。 |
 | **发对话自定义提示词弹窗** | 点「发对话」先弹出编辑框：自带默认提示词和 5 个一键切换指令（`分析排版构图`、`拆解设计风格`、`反推生图提示词`、`照版式做新图`、`先看图待指令`），支持自由编辑、`Ctrl + Enter` 发送，并可勾选「设为下次默认」持久保存。 |
@@ -91,7 +91,7 @@
 
 ### 环境要求
 
-- **Antigravity**（支持 MCP Apps 与本地插件）
+- **Antigravity**（支持 Sidecar 本地 UI 插件，无需开启 MCP）
 - **Node.js 20+**（推荐 Node.js 22 / 24）
 
 ### 安装步骤
@@ -140,8 +140,8 @@ npm run build:ui
 
 ## 技术栈
 
-- **MCP Server**：基于 `@modelcontextprotocol/sdk` + Node.js ESM，提供 `open_pinterest`、`pinterest_search`、`pinterest_fetch_url`、`pinterest_download`、`pinterest_settings` 5 个工具与 `ui://pinterest-board/app.html` UI 资源。
-- **MCP App 前端**：基于 `@modelcontextprotocol/ext-apps`（SEP-1865），使用 `esbuild` 打包为单个自包含 HTML 文件（`dist/app.html`），自动适配 Antigravity 明暗主题 CSS 变量，通过 `updateModelContext`、`sendMessage` 与 `toggle-aux-pane` 实现和对话区、侧栏文件预览的原生联动。
+- **Sidecar 后端与 CLI**：基于 Antigravity 官方 `sidecar_sdk` + Node.js ESM（`sidecars/panel/main.mjs`、`src/core.mjs`、`src/cli.mjs`），提供搜图、链接抓取、原图下载与设置持久化接口，不依赖 MCP 服务。
+- **单文件前端**：使用 `esbuild` 将 `src/ui/app.js` 与 `src/ui/template.html` 打包为单个自包含 HTML 文件（`dist/app.html`），自动适配 Antigravity 明暗主题 CSS 变量，通过 `window.sidecar.fetch`、`window.sidecar.agent.sendMessage`、`window.sidecar.ui.addArtifactComment` 与 `window.sidecar.ui.toggleAuxPane` 实现与对话区和侧栏预览的原生联动。
 - **网络与代理**：使用 `undici` `ProxyAgent` 按需切换代理，改完设置无需重启服务。
 
 ---
@@ -151,8 +151,11 @@ npm run build:ui
 ```text
 antigrative-pinterest-board/
 ├── plugin.json                    # Antigravity 插件清单与元信息
-├── mcp_config.json                # MCP Server 启动配置
 ├── package.json                   # 依赖与 UI 打包脚本
+├── sidecars/
+│   └── panel/
+│       ├── sidecar.json           # Antigravity Sidecar 面板清单（无需 MCP）
+│       └── main.mjs               # Sidecar HTTP 服务入口
 ├── assets/
 │   ├── logo.svg                   # 插件图标
 │   ├── screenshot-search.png      # 搜图瀑布流实机截图
@@ -162,11 +165,12 @@ antigrative-pinterest-board/
 │   └── pinterest-board/
 │       └── SKILL.md               # Agent 调用指引
 ├── src/
-│   ├── server.mjs                 # MCP Server 主入口
+│   ├── core.mjs                   # 业务分发与状态持久化
+│   ├── cli.mjs                    # 本地 CLI 入口
 │   ├── pinterest.mjs              # Pinterest 搜图、链接解析、原图下载与代理探测
 │   └── ui/
 │       ├── template.html          # 面板样式与 HTML 模板
-│       └── app.js                 # MCP App 交互逻辑
+│       └── app.js                 # Sidecar 面板交互逻辑
 ├── scripts/
 │   └── build-ui.mjs               # 单文件 HTML 打包脚本
 ├── dist/

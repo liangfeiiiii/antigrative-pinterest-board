@@ -1,9 +1,4 @@
-import {
-  App,
-  applyDocumentTheme,
-  applyHostStyleVariables,
-} from '@modelcontextprotocol/ext-apps';
-import { z } from 'zod';
+// Sidecar HTTP + Agent bridge (no MCP required)
 
 const PRESET_TAGS = [
   { zh: '极简海报', en: 'minimalist poster' },
@@ -95,7 +90,88 @@ function showToast(msg) {
   }, 2800);
 }
 
-const app = new App({ name: 'pinterest-board', version: '1.0.0' }, {});
+function sidecarFetch(url, options) {
+  if (window.sidecar && typeof window.sidecar.fetch === 'function') {
+    return window.sidecar.fetch(url, options);
+  }
+  return fetch(url, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options && options.headers ? options.headers : {}),
+    },
+  });
+}
+
+async function callBackendTool(name, args = {}) {
+  const res = await sidecarFetch('/api/tool', {
+    method: 'POST',
+    body: JSON.stringify({ name, arguments: args }),
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || payload.ok === false || payload.error) {
+    throw new Error(payload.error || `请求失败 (HTTP ${res.status})`);
+  }
+  return payload.data !== undefined ? payload.data : payload;
+}
+
+const app = {
+  async callServerTool({ name, arguments: args = {} }) {
+    try {
+      const data = await callBackendTool(name, args);
+      return { structuredContent: data, isError: false, content: [] };
+    } catch (err) {
+      return {
+        isError: true,
+        content: [{ type: 'text', text: err?.message || String(err) }],
+      };
+    }
+  },
+  async sendMessage({ content }) {
+    const text = (content || [])
+      .map((c) => c?.text || '')
+      .filter(Boolean)
+      .join('\n');
+    if (window.sidecar?.agent?.sendMessage && window.sidecar.conversationId) {
+      await window.sidecar.agent.sendMessage(text);
+      return;
+    }
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      showToast('当前视图未绑定对话，已复制到剪贴板，粘贴回聊天框即可');
+      return;
+    }
+    throw new Error('当前视图未绑定对话');
+  },
+  openLink({ url }) {
+    if (window.sidecar?.ui?.openExternal) {
+      window.sidecar.ui.openExternal(url);
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  },
+  async updateModelContext() {
+    // Sync selected reference images as pending composer comment chips in Sidecar host
+    if (!window.sidecar?.ui?.addArtifactComment) return;
+    const items = Array.from(state.selectedRefs.values());
+    if (window.sidecar.ui.removeArtifactComment) {
+      window.sidecar.ui.removeArtifactComment('pinterest-selected-refs');
+    }
+    if (items.length === 0) return;
+    const lines = items.map(
+      (item, idx) =>
+        `${idx + 1}. 标题：${item.pin.title || 'Pinterest 参考图'}\n   本地原图路径：${item.localPath}\n   来源：${item.pin.pinUrl}`,
+    );
+    window.sidecar.ui.addArtifactComment({
+      id: 'pinterest-selected-refs',
+      uri: items[0].fileUrl || `file:///${items[0].localPath.replace(/\\/g, '/')}`,
+      pageTitle: `Pinterest 参考图 (${items.length} 张)`,
+      comment:
+        `用户在 Pinterest 灵感库中选中了 ${items.length} 张参考图（已下载到本地，请使用 read_file 读取图片内容后再响应用户）：\n` +
+        lines.join('\n'),
+    });
+  },
+};
 
 function applyIncomingPayload(sc) {
   if (!sc || typeof sc !== 'object') return;
@@ -123,51 +199,57 @@ function applyIncomingPayload(sc) {
   render();
 }
 
-// Register handlers BEFORE connect()
-app.ontoolinput = ({ arguments: args }) => {
-  if (args?.query) {
-    state.tab = 'search';
-    state.query = args.query;
-    state.loading = true;
-    state.error = '';
-    render();
-  } else if (args?.url) {
-    state.tab = 'url';
-    state.urlInput = args.url;
-    state.loading = true;
-    state.error = '';
-    render();
-  }
-};
-
-app.ontoolresult = (result) => {
-  if (result?.structuredContent) {
-    applyIncomingPayload(result.structuredContent);
-  }
-};
-
-app.onhostcontextchanged = (ctx) => {
-  if (ctx?.theme) applyDocumentTheme(ctx.theme);
-  if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
-};
+function readBootParams() {
+  const rawSearch =
+    typeof window.__ANTIGRAVITY_SIDECAR_SEARCH__ === 'string' &&
+    window.__ANTIGRAVITY_SIDECAR_SEARCH__
+      ? window.__ANTIGRAVITY_SIDECAR_SEARCH__
+      : window.location.search || '';
+  const search = rawSearch && !rawSearch.startsWith('?') ? `?${rawSearch}` : rawSearch;
+  const params = new URLSearchParams(search);
+  return {
+    query: params.get('query') || '',
+    url: params.get('url') || '',
+  };
+}
 
 async function init() {
+  const hasSidecar = Boolean(window.sidecar);
+  state.capabilities = {
+    message: true,
+    updateModelContext: Boolean(window.sidecar?.ui?.addArtifactComment),
+    openLinks: true,
+  };
+  if (hasSidecar && window.sidecar.ui?.onArtifactCommentRemoved) {
+    window.sidecar.ui.onArtifactCommentRemoved((id) => {
+      if (id === 'pinterest-selected-refs') {
+        state.selectedRefs.clear();
+        render();
+      }
+    });
+  }
   render();
   try {
-    await app.connect();
-    const ctx = app.getHostContext();
-    if (ctx?.theme) applyDocumentTheme(ctx.theme);
-    if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
-
-    const caps = app.getHostCapabilities() || {};
-    state.capabilities = {
-      message: Boolean(caps.message),
-      updateModelContext: Boolean(caps.updateModelContext),
-      openLinks: Boolean(caps.openLinks),
-    };
-    render();
+    const boot = readBootParams();
+    if (boot.url) {
+      state.tab = 'url';
+      state.urlInput = boot.url;
+      state.loading = true;
+      render();
+    } else if (boot.query) {
+      state.tab = 'search';
+      state.query = boot.query;
+      state.loading = true;
+      render();
+    }
+    const sc = await callBackendTool('open_pinterest', {
+      query: boot.query || undefined,
+      url: boot.url || undefined,
+    });
+    applyIncomingPayload(sc);
   } catch (err) {
-    state.error = `连接宿主失败：${err.message}`;
+    state.error = `初始化失败：${err.message}`;
+    state.loading = false;
     render();
   }
 }
@@ -435,13 +517,11 @@ async function confirmSendToChat() {
 
 async function handleOpenFileInPane(fileUrl) {
   try {
-    await app.request(
-      {
-        method: 'com.google.antigravity/toggle-aux-pane',
-        params: { tabType: 'fileView', uri: fileUrl },
-      },
-      z.object({ isError: z.boolean().optional() }).passthrough()
-    );
+    if (window.sidecar?.ui?.toggleAuxPane) {
+      window.sidecar.ui.toggleAuxPane({ tabType: 'fileView', uri: fileUrl });
+      return;
+    }
+    showToast('当前视图不支持侧栏打开文件');
   } catch {
     showToast('当前视图不支持侧栏打开文件');
   }
