@@ -189,7 +189,7 @@ antigrative-pinterest-board/
 
 <div align="center">
 
-**Copyright © 2026 FS Design（非叔的AIGC）** · All Rights Reserved.
+**Copyright © 2026 FEIS DESIGN（非叔的AIGC）** · All Rights Reserved.
 
 </div>
 
